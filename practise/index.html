@@ -1,0 +1,1924 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>九份老街・黃昏空拍短片</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f0d16;
+      font-family: "Noto Serif TC", "PingFang TC", "Microsoft JhengHei", "PMingLiU", serif;
+      color: #f6efe4;
+      user-select: none;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #120e1c;
+    }
+
+    #scene-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* 電影感邊緣暗角與微光色調 */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 56%, rgba(8, 6, 14, 0.42) 100%),
+        linear-gradient(to top, rgba(8, 6, 14, 0.52) 0%, rgba(8, 6, 14, 0) 24%);
+      z-index: 2;
+    }
+
+    /* 片頭標題（淡入後自動退去） */
+    #title-card {
+      position: fixed;
+      left: 50%;
+      top: 14%;
+      transform: translateX(-50%);
+      text-align: center;
+      pointer-events: none;
+      z-index: 4;
+      opacity: 0;
+      transition: opacity 1.4s ease, transform 1.8s ease;
+    }
+
+    #title-card.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    #title-card.hidden {
+      opacity: 0;
+      transform: translateX(-50%) translateY(-10px);
+    }
+
+    .title-eyebrow {
+      font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
+      font-size: clamp(11px, 1.1vw, 14px);
+      letter-spacing: 0.45em;
+      color: rgba(255, 206, 152, 0.88);
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.75);
+      margin-bottom: 8px;
+    }
+
+    .title-main {
+      font-size: clamp(28px, 4.2vw, 56px);
+      font-weight: 600;
+      letter-spacing: 0.28em;
+      color: #fff5e6;
+      text-shadow: 0 4px 26px rgba(0, 0, 0, 0.78), 0 0 28px rgba(255, 130, 62, 0.28);
+      padding-left: 0.28em;
+    }
+
+    /* 底部極簡電影控制列 */
+    #hud {
+      position: fixed;
+      left: 28px;
+      right: 28px;
+      bottom: 24px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 18px;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .hud-left {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 420px;
+      width: 100%;
+    }
+
+    .shot-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      color: rgba(255, 240, 218, 0.92);
+      text-shadow: 0 1px 10px rgba(0, 0, 0, 0.85);
+    }
+
+    .rec-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ff4a3d;
+      box-shadow: 0 0 10px #ff4a3d;
+      display: none;
+      animation: pulse 1s ease-in-out infinite;
+    }
+
+    .rec-dot.active {
+      display: inline-block;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+
+    .progress-track {
+      position: relative;
+      width: 100%;
+      height: 3px;
+      background: rgba(255, 245, 230, 0.22);
+      border-radius: 999px;
+      overflow: hidden;
+      backdrop-filter: blur(4px);
+    }
+
+    .progress-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 0%;
+      background: linear-gradient(90deg, #ff7b47, #ffd089);
+      border-radius: 999px;
+      box-shadow: 0 0 10px rgba(255, 160, 82, 0.65);
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(255, 224, 184, 0.34);
+      background: rgba(24, 18, 30, 0.66);
+      color: #fff3e2;
+      font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      padding: 10px 20px;
+      border-radius: 999px;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.36);
+      transition: background 0.22s ease, border-color 0.22s ease, transform 0.15s ease, box-shadow 0.22s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: rgba(46, 30, 44, 0.85);
+      border-color: rgba(255, 200, 132, 0.72);
+      transform: translateY(-1px);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 0 16px rgba(255, 136, 68, 0.22);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .btn:disabled {
+      opacity: 0.62;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(196, 62, 42, 0.86), rgba(222, 108, 48, 0.84));
+      border-color: rgba(255, 214, 166, 0.52);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, rgba(214, 72, 48, 0.94), rgba(236, 122, 56, 0.92));
+      border-color: rgba(255, 232, 198, 0.86);
+    }
+
+    .status-toast {
+      position: fixed;
+      top: 22px;
+      right: 24px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: rgba(20, 15, 28, 0.78);
+      border: 1px solid rgba(255, 214, 166, 0.28);
+      color: #ffefd8;
+      font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      backdrop-filter: blur(8px);
+      z-index: 6;
+      opacity: 0;
+      transform: translateY(-8px);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      pointer-events: none;
+    }
+
+    .status-toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* 載入錯誤提示 */
+    #error-box {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: #14101c;
+      color: #fcebd4;
+      z-index: 20;
+      padding: 32px;
+      text-align: center;
+      line-height: 1.8;
+    }
+
+    @media (max-width: 680px) {
+      #hud {
+        flex-direction: column;
+        align-items: stretch;
+        left: 16px;
+        right: 16px;
+        bottom: 16px;
+      }
+      .controls {
+        justify-content: flex-end;
+      }
+      .btn {
+        padding: 9px 15px;
+        font-size: 13px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="scene-canvas"></canvas>
+  </div>
+  <div class="vignette"></div>
+
+  <div id="title-card">
+    <div class="title-eyebrow">黃昏海岸・山城空拍</div>
+    <div class="title-main">山霧九份</div>
+  </div>
+
+  <div id="hud">
+    <div class="hud-left">
+      <div class="shot-meta">
+        <span class="rec-dot" id="rec-dot"></span>
+        <span id="shot-label">海面進場</span>
+        <span style="opacity:0.45">・</span>
+        <span id="time-label">00.0 / 20.0 秒</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="btn" id="btn-replay" type="button">重新播放</button>
+      <button class="btn btn-primary" id="btn-record" type="button">存成影片</button>
+    </div>
+  </div>
+
+  <div class="status-toast" id="status-toast"></div>
+  <div id="error-box"></div>
+
+  <script src="three.min.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      if (typeof THREE === 'undefined') {
+        const err = document.getElementById('error-box');
+        err.style.display = 'flex';
+        err.innerHTML = '無法載入 three.min.js，請確認 index.html 與 three.min.js 位於同一個「老街空拍」資料夾內。';
+        return;
+      }
+
+      // ============================================================
+      // 1. 基本參數與可重複亂數
+      // ============================================================
+      const DURATION = 20.0; // 全程 20 秒
+      const RECORD_WIDTH = 1920;
+      const RECORD_HEIGHT = 1080;
+      const RECORD_FPS = 30;
+
+      const canvas = document.getElementById('scene-canvas');
+      const shotLabel = document.getElementById('shot-label');
+      const timeLabel = document.getElementById('time-label');
+      const progressFill = document.getElementById('progress-fill');
+      const titleCard = document.getElementById('title-card');
+      const btnReplay = document.getElementById('btn-replay');
+      const btnRecord = document.getElementById('btn-record');
+      const recDot = document.getElementById('rec-dot');
+      const toast = document.getElementById('status-toast');
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      const rand = mulberry32(20261227);
+
+      function showToast(msg, ms) {
+        toast.textContent = msg;
+        toast.classList.add('show');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(function () {
+          toast.classList.remove('show');
+        }, ms || 3600);
+      }
+
+      // ============================================================
+      // 2. Renderer / Scene / Camera / Fog
+      // ============================================================
+      const renderer = new THREE.WebGLRenderer({
+        canvas: canvas,
+        antialias: true,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: true
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.18;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x1f192c);
+      scene.fog = new THREE.FogExp2(0x282034, 0.0064);
+
+      const camera = new THREE.PerspectiveCamera(
+        48,
+        window.innerWidth / Math.max(1, window.innerHeight),
+        0.35,
+        580
+      );
+
+      // ============================================================
+      // 3. 地形與石階高度函式（保證幾何貼合與防穿牆）
+      // ============================================================
+      function clamp(v, lo, hi) {
+        return Math.max(lo, Math.min(hi, v));
+      }
+      function smoothstep(edge0, edge1, x) {
+        const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+
+      // 中央石階（豎崎路意象）：z 從 24 往山上 -10
+      function stairY(z) {
+        const t = clamp((24 - z) / 34, 0, 1);
+        return 1.6 + t * 18.0;
+      }
+
+      // 自然山坡高度
+      function rawHillY(x, z) {
+        if (z > 32) {
+          return -3.2 - (z - 32) * 0.14;
+        }
+        const inland = Math.max(0, 29 - z);
+        let h = Math.pow(inland / 56, 1.12) * 33.0;
+        // 兩側環抱海灣的山勢
+        const sideBowl = Math.pow(Math.max(0, Math.abs(x) - 18) / 48, 1.55) * 9.5;
+        // 自然起伏
+        const ridge =
+          Math.sin(x * 0.065 + z * 0.04) * 1.6 +
+          Math.cos(x * 0.12 - z * 0.08) * 0.9;
+        // 海岸邊平緩入海
+        const shoreBlend = smoothstep(32, 21, z);
+        h = (h + sideBowl + ridge * 0.75) * shoreBlend - 1.5 * (1 - shoreBlend);
+        // 遠景背景山脊（基隆山感覺）
+        if (z < -30) {
+          const back = (-30 - z) / 36;
+          h += Math.pow(back, 1.35) * 26.0 * (0.72 + 0.28 * Math.cos(x * 0.045));
+        }
+        return h;
+      }
+
+      function getGroundY(x, z) {
+        let h = rawHillY(x, z);
+        // 在石階走廊附近平滑貼齊石階
+        if (z >= -11.5 && z <= 25.5) {
+          const sx = 1 - smoothstep(2.4, 7.2, Math.abs(x));
+          const sz = smoothstep(-11.5, -8.5, z) * (1 - smoothstep(23.5, 25.5, z));
+          const w = sx * sz;
+          h = h * (1 - w) + (stairY(z) - 0.15) * w;
+        }
+        // 茶樓平台區域（x: 5..16, z: -3.5..5.5）
+        const tx = 1 - smoothstep(4.2, 8.2, Math.abs(x - 10.5));
+        const tz = 1 - smoothstep(3.8, 7.4, Math.abs(z - 1.0));
+        const tw = tx * tz;
+        h = h * (1 - tw) + 12.1 * tw;
+        return h;
+      }
+
+      // ============================================================
+      // 4. 程序化貼圖工具（無外部圖片依賴）
+      // ============================================================
+      function createGlowTexture(innerRgba, midRgba) {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const ctx = c.getContext('2d');
+        const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+        g.addColorStop(0, innerRgba || 'rgba(255, 224, 150, 1)');
+        g.addColorStop(0.28, midRgba || 'rgba(255, 118, 42, 0.55)');
+        g.addColorStop(0.62, 'rgba(220, 56, 22, 0.16)');
+        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 128, 128);
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      const lanternGlowTex = createGlowTexture('rgba(255, 214, 145, 0.95)', 'rgba(255, 86, 36, 0.52)');
+      const warmGlowTex = createGlowTexture('rgba(255, 232, 178, 0.85)', 'rgba(255, 158, 66, 0.35)');
+      const mistTex = (function () {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        const g = ctx.createRadialGradient(128, 128, 12, 128, 128, 126);
+        g.addColorStop(0, 'rgba(218, 200, 214, 0.32)');
+        g.addColorStop(0.45, 'rgba(176, 162, 192, 0.16)');
+        g.addColorStop(1, 'rgba(140, 130, 165, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 256, 256);
+        const tex = new THREE.CanvasTexture(c);
+        return tex;
+      })();
+
+      function createStoneTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#47454d';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let y = 0; y < 256; y += 32) {
+          const offset = (y / 32) % 2 === 0 ? 0 : 28;
+          for (let x = -32; x < 288; x += 64) {
+            const shade = 62 + Math.floor(rand() * 28);
+            ctx.fillStyle = 'rgb(' + shade + ',' + (shade - 2) + ',' + (shade + 4) + ')';
+            ctx.fillRect(x + offset + 2, y + 2, 60, 28);
+          }
+        }
+        // 微細顆粒與青苔色澤
+        for (let i = 0; i < 650; i++) {
+          const px = rand() * 256;
+          const py = rand() * 256;
+          const r = 1 + rand() * 2.5;
+          ctx.fillStyle = rand() > 0.86
+            ? 'rgba(72, 92, 62, 0.22)'
+            : 'rgba(255, 248, 238, ' + (0.03 + rand() * 0.05) + ')';
+          ctx.fillRect(px, py, r, r);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(3, 3);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      function createRoofTileTexture(darkTar) {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = darkTar ? '#252429' : '#2a2d36';
+        ctx.fillRect(0, 0, 256, 256);
+        if (darkTar) {
+          // 九份特色油毛氈黑屋頂條紋
+          for (let x = 0; x < 256; x += 32) {
+            ctx.fillStyle = 'rgba(255,255,255,0.04)';
+            ctx.fillRect(x, 0, 2, 256);
+            ctx.fillStyle = 'rgba(0,0,0,0.32)';
+            ctx.fillRect(x + 2, 0, 3, 256);
+          }
+        } else {
+          // 傳統瓦片
+          for (let y = 0; y < 256; y += 18) {
+            for (let x = 0; x < 256; x += 16) {
+              ctx.fillStyle = 'rgba(0,0,0,0.32)';
+              ctx.fillRect(x, y + 14, 16, 4);
+              ctx.fillStyle = 'rgba(130, 145, 175, 0.09)';
+              ctx.fillRect(x + 2, y + 2, 5, 12);
+            }
+          }
+        }
+        for (let i = 0; i < 400; i++) {
+          ctx.fillStyle = 'rgba(20, 20, 24, 0.25)';
+          ctx.fillRect(rand() * 256, rand() * 256, 2 + rand() * 3, 2);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(2, 2);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      function createLanternTexture() {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 0, 128);
+        g.addColorStop(0, '#c82018');
+        g.addColorStop(0.5, '#f24322');
+        g.addColorStop(1, '#b81a14');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 128, 128);
+        // 橫向竹骨細紋
+        for (let y = 12; y < 120; y += 12) {
+          ctx.fillStyle = 'rgba(92, 12, 8, 0.42)';
+          ctx.fillRect(0, y, 128, 1.5);
+        }
+        // 中央暖光透色
+        const center = ctx.createRadialGradient(64, 64, 4, 64, 64, 44);
+        center.addColorStop(0, 'rgba(255, 224, 130, 0.65)');
+        center.addColorStop(1, 'rgba(255, 90, 30, 0)');
+        ctx.fillStyle = center;
+        ctx.fillRect(0, 0, 128, 128);
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      function createSignTexture(text, vertical, bgColor, textColor) {
+        const c = document.createElement('canvas');
+        c.width = vertical ? 128 : 384;
+        c.height = vertical ? 384 : 112;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = bgColor || '#231614';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.strokeStyle = '#d9a452';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
+        ctx.strokeStyle = 'rgba(217, 164, 82, 0.38)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(16, 16, c.width - 32, c.height - 32);
+
+        ctx.fillStyle = textColor || '#f7d894';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        if (vertical) {
+          const chars = Array.from(text);
+          const fontSize = Math.floor(250 / Math.max(3, chars.length));
+          ctx.font = '600 ' + fontSize + 'px "Noto Serif TC", "PMingLiU", "Microsoft JhengHei", serif';
+          const step = (c.height - 84) / chars.length;
+          chars.forEach(function (ch, idx) {
+            ctx.fillText(ch, c.width / 2, 42 + step * (idx + 0.52));
+          });
+        } else {
+          ctx.font = '600 54px "Noto Serif TC", "PMingLiU", "Microsoft JhengHei", serif';
+          ctx.fillText(text, c.width / 2, c.height / 2 + 2);
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      function createWindowTexture(litRatio) {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const ctx = c.getContext('2d');
+        const isLit = rand() < (litRatio === undefined ? 0.72 : litRatio);
+        if (isLit) {
+          const g = ctx.createLinearGradient(0, 0, 0, 128);
+          g.addColorStop(0, '#ffde99');
+          g.addColorStop(0.55, '#f2a44c');
+          g.addColorStop(1, '#c96f2c');
+          ctx.fillStyle = g;
+        } else {
+          ctx.fillStyle = '#212232';
+        }
+        ctx.fillRect(0, 0, 128, 128);
+        // 木格窗櫺
+        ctx.fillStyle = '#2b1b14';
+        ctx.fillRect(0, 0, 128, 8);
+        ctx.fillRect(0, 120, 128, 8);
+        ctx.fillRect(0, 0, 8, 128);
+        ctx.fillRect(120, 0, 8, 128);
+        ctx.fillRect(60, 0, 7, 128);
+        ctx.fillRect(0, 60, 128, 7);
+        ctx.fillRect(0, 30, 128, 3);
+        ctx.fillRect(0, 92, 128, 3);
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      function createShojiLatticeTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 0, 256);
+        g.addColorStop(0, '#ffe4a6');
+        g.addColorStop(0.5, '#f7ae4f');
+        g.addColorStop(1, '#d1782e');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 256, 256);
+        // 淡淡的室內剪影暖氛圍
+        ctx.fillStyle = 'rgba(130, 56, 20, 0.28)';
+        ctx.fillRect(28, 150, 64, 106);
+        ctx.fillRect(142, 162, 72, 94);
+        ctx.beginPath();
+        ctx.arc(178, 138, 16, 0, Math.PI * 2);
+        ctx.fill();
+        // 細密木格
+        ctx.fillStyle = '#2d1a11';
+        for (let x = 0; x <= 256; x += 32) {
+          ctx.fillRect(x - 2, 0, 4, 256);
+        }
+        for (let y = 0; y <= 256; y += 32) {
+          ctx.fillRect(0, y - 2, 256, 4);
+        }
+        ctx.fillRect(0, 0, 256, 10);
+        ctx.fillRect(0, 246, 256, 10);
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      const stoneTex = createStoneTexture();
+      const tarRoofTex = createRoofTileTexture(true);
+      const tileRoofTex = createRoofTileTexture(false);
+      const lanternTex = createLanternTexture();
+      const shojiTex = createShojiLatticeTexture();
+
+      // 共用材質
+      const stoneWallMat = new THREE.MeshStandardMaterial({
+        map: stoneTex,
+        roughness: 0.78,
+        metalness: 0.08,
+        color: 0x9e9896
+      });
+      const wetStepMat = new THREE.MeshStandardMaterial({
+        map: stoneTex,
+        roughness: 0.42,
+        metalness: 0.16,
+        color: 0x8d8992
+      });
+      const darkWoodMat = new THREE.MeshStandardMaterial({
+        color: 0x3b251a,
+        roughness: 0.72,
+        metalness: 0.05
+      });
+      const warmWoodMat = new THREE.MeshStandardMaterial({
+        color: 0x5c3621,
+        roughness: 0.65,
+        metalness: 0.05
+      });
+      const tarRoofMat = new THREE.MeshStandardMaterial({
+        map: tarRoofTex,
+        roughness: 0.85,
+        metalness: 0.08
+      });
+      const tileRoofMat = new THREE.MeshStandardMaterial({
+        map: tileRoofTex,
+        roughness: 0.64,
+        metalness: 0.14
+      });
+      const lanternMat = new THREE.MeshBasicMaterial({
+        map: lanternTex
+      });
+      const lanternCapMat = new THREE.MeshStandardMaterial({
+        color: 0x1c1412,
+        roughness: 0.6
+      });
+      const shojiMat = new THREE.MeshBasicMaterial({
+        map: shojiTex
+      });
+
+      const houseWallPalette = [
+        new THREE.MeshStandardMaterial({ color: 0x7c7066, roughness: 0.9 }),
+        new THREE.MeshStandardMaterial({ color: 0x6b5d54, roughness: 0.92 }),
+        new THREE.MeshStandardMaterial({ color: 0x8c7662, roughness: 0.88 }),
+        new THREE.MeshStandardMaterial({ color: 0x7b4c3d, roughness: 0.86 }), // 舊紅磚
+        new THREE.MeshStandardMaterial({ color: 0x5a575f, roughness: 0.92 }), // 灰泥牆
+        new THREE.MeshStandardMaterial({ color: 0x69594b, roughness: 0.9 })
+      ];
+
+      // ============================================================
+      // 5. 黃昏天空穹頂 Shader
+      // ============================================================
+      const skyGeo = new THREE.SphereGeometry(420, 48, 32);
+      const skyMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: {
+          uSunDir: { value: new THREE.Vector3(-0.32, 0.12, 0.94).normalize() }
+        },
+        vertexShader: [
+          'varying vec3 vWorldPos;',
+          'void main() {',
+          '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+          '  vWorldPos = wp.xyz;',
+          '  gl_Position = projectionMatrix * viewMatrix * wp;',
+          '}'
+        ].join('\n'),
+        fragmentShader: [
+          'varying vec3 vWorldPos;',
+          'uniform vec3 uSunDir;',
+          'float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }',
+          'float noise(vec2 p) {',
+          '  vec2 i = floor(p); vec2 f = fract(p);',
+          '  f = f * f * (3.0 - 2.0 * f);',
+          '  float a = hash(i); float b = hash(i + vec2(1.0, 0.0));',
+          '  float c = hash(i + vec2(0.0, 1.0)); float d = hash(i + vec2(1.0, 1.0));',
+          '  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);',
+          '}',
+          'void main() {',
+          '  vec3 dir = normalize(vWorldPos);',
+          '  float h = clamp(dir.y, 0.0, 1.0);',
+          '  vec3 zenith = vec3(0.08, 0.10, 0.24);',
+          '  vec3 midSky = vec3(0.24, 0.19, 0.34);',
+          '  vec3 horizon = vec3(0.76, 0.40, 0.29);',
+          '  vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.28, h));',
+          '  col = mix(col, zenith, smoothstep(0.22, 0.85, h));',
+          '  float sunAmt = max(dot(dir, uSunDir), 0.0);',
+          '  col += vec3(1.0, 0.56, 0.28) * pow(sunAmt, 6.0) * 0.65;',
+          '  col += vec3(1.0, 0.82, 0.55) * pow(sunAmt, 42.0) * 0.55;',
+          '  // 晚霞薄雲',
+          '  if (dir.y > 0.02) {',
+          '    vec2 uv = dir.xz / (dir.y + 0.16) * 1.4;',
+          '    float c1 = noise(uv * 1.6 + vec2(1.3, 0.4));',
+          '    float c2 = noise(uv * 3.8 - vec2(0.7, 2.1));',
+          '    float cloud = smoothstep(0.48, 0.78, c1 * 0.68 + c2 * 0.32);',
+          '    vec3 cloudCol = mix(vec3(0.28, 0.22, 0.35), vec3(1.0, 0.58, 0.38), pow(sunAmt, 2.5));',
+          '    col = mix(col, cloudCol, cloud * 0.38 * smoothstep(0.02, 0.18, dir.y) * (1.0 - smoothstep(0.5, 0.95, dir.y)));',
+          '  }',
+          '  gl_FragColor = vec4(col, 1.0);',
+          '}'
+        ].join('\n')
+      });
+      scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+      // ============================================================
+      // 6. 燈光配置（藍調天空 + 橘紅夕陽 + 暖黃街燈）
+      // ============================================================
+      const hemiLight = new THREE.HemisphereLight(0x6c7eb8, 0x4f3228, 0.62);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xff9c58, 1.18);
+      sunLight.position.set(-42, 26, 78);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.set(2048, 2048);
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 210;
+      const sc = 65;
+      sunLight.shadow.camera.left = -sc;
+      sunLight.shadow.camera.right = sc;
+      sunLight.shadow.camera.top = sc;
+      sunLight.shadow.camera.bottom = -sc;
+      sunLight.shadow.bias = -0.0006;
+      scene.add(sunLight);
+
+      const rimLight = new THREE.DirectionalLight(0x6f8cd4, 0.45);
+      rimLight.position.set(30, 42, -55);
+      scene.add(rimLight);
+
+      // ============================================================
+      // 7. 山坡地形網格
+      // ============================================================
+      const terrainGeo = new THREE.PlaneGeometry(240, 170, 110, 88);
+      terrainGeo.rotateX(-Math.PI / 2);
+      const posAttr = terrainGeo.attributes.position;
+      const colArray = new Float32Array(posAttr.count * 3);
+      for (let i = 0; i < posAttr.count; i++) {
+        const vx = posAttr.getX(i);
+        const vz = posAttr.getZ(i) - 22; // 範圍 z: -107..+63
+        const vy = getGroundY(vx, vz);
+        posAttr.setZ(i, vz);
+        posAttr.setY(i, vy);
+        // 依高度混色（深綠山林 -> 岩石 -> 濕暗海岸）
+        const c = new THREE.Color();
+        if (vy < 0.8) {
+          c.setHex(0x282930);
+        } else if (vy < 24) {
+          c.setHex(0x263226).lerp(new THREE.Color(0x3a3531), clamp(vy / 28, 0, 1));
+        } else {
+          c.setHex(0x222c24).lerp(new THREE.Color(0x1f2630), clamp((vy - 24) / 36, 0, 1));
+        }
+        colArray[i * 3] = c.r;
+        colArray[i * 3 + 1] = c.g;
+        colArray[i * 3 + 2] = c.b;
+      }
+      terrainGeo.setAttribute('color', new THREE.BufferAttribute(colArray, 3));
+      terrainGeo.computeVertexNormals();
+      const terrainMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.94,
+        metalness: 0.04
+      });
+      const terrain = new THREE.Mesh(terrainGeo, terrainMat);
+      terrain.receiveShadow = true;
+      scene.add(terrain);
+
+      // 遠方海灣岬角剪影（左右各一，增加層次與景深）
+      function addHeadland(x, z, rx, ry, rz, rotY) {
+        const g = new THREE.ConeGeometry(1, 1, 9, 1);
+        g.scale(rx, ry, rz);
+        const m = new THREE.MeshStandardMaterial({
+          color: 0x1c1e2e,
+          roughness: 1.0
+        });
+        const mesh = new THREE.Mesh(g, m);
+        mesh.position.set(x, ry * 0.36 - 1.5, z);
+        mesh.rotation.y = rotY;
+        scene.add(mesh);
+      }
+      addHeadland(-105, 88, 56, 26, 40, 0.4);
+      addHeadland(-150, 155, 85, 34, 62, 0.8);
+      addHeadland(118, 96, 62, 22, 46, -0.3);
+      addHeadland(165, 172, 92, 30, 70, -0.6);
+
+      // ============================================================
+      // 8. 黃昏海面 Shader（波光粼粼 + 夕陽倒影）
+      // ============================================================
+      const seaGeo = new THREE.PlaneGeometry(520, 420, 96, 96);
+      seaGeo.rotateX(-Math.PI / 2);
+      const seaUniforms = {
+        uTime: { value: 0 },
+        uSunDir: { value: new THREE.Vector3(-0.32, 0.12, 0.94).normalize() },
+        uFogColor: { value: new THREE.Color(0x282034) },
+        uFogDensity: { value: 0.0064 }
+      };
+      const seaMat = new THREE.ShaderMaterial({
+        uniforms: seaUniforms,
+        vertexShader: [
+          'uniform float uTime;',
+          'varying vec3 vWorldPos;',
+          'void main() {',
+          '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+          '  wp.y += sin(wp.x * 0.09 + uTime * 1.15) * 0.16 + cos(wp.z * 0.11 + uTime * 0.88) * 0.14;',
+          '  vWorldPos = wp.xyz;',
+          '  gl_Position = projectionMatrix * viewMatrix * wp;',
+          '}'
+        ].join('\n'),
+        fragmentShader: [
+          'uniform float uTime;',
+          'uniform vec3 uSunDir;',
+          'uniform vec3 uFogColor;',
+          'uniform float uFogDensity;',
+          'varying vec3 vWorldPos;',
+          'void main() {',
+          '  vec3 viewDir = normalize(cameraPosition - vWorldPos);',
+          '  float w1 = sin(vWorldPos.x * 0.24 + uTime * 1.6 + sin(vWorldPos.z * 0.15) * 2.0);',
+          '  float w2 = cos(vWorldPos.z * 0.36 - uTime * 1.3 + vWorldPos.x * 0.08);',
+          '  vec3 normal = normalize(vec3(w1 * 0.08, 1.0, w2 * 0.09));',
+          '  float fresnel = pow(1.0 - max(dot(viewDir, normal), 0.0), 3.4);',
+          '  vec3 deepCol = vec3(0.05, 0.09, 0.17);',
+          '  vec3 skyRefl = vec3(0.46, 0.29, 0.35);',
+          '  vec3 col = mix(deepCol, skyRefl, fresnel * 0.82);',
+          '  vec3 halfV = normalize(uSunDir + viewDir);',
+          '  float spec = pow(max(dot(normal, halfV), 0.0), 48.0);',
+          '  float softSpec = pow(max(dot(normal, halfV), 0.0), 8.0);',
+          '  col += vec3(1.0, 0.56, 0.30) * softSpec * 0.28;',
+          '  col += vec3(1.0, 0.82, 0.52) * spec * 1.15;',
+          '  // 遠方岸線暖黃微光反射',
+          '  float cityGlow = smoothstep(58.0, 26.0, vWorldPos.z) * (1.0 - smoothstep(14.0, 62.0, abs(vWorldPos.x)));',
+          '  col += vec3(0.95, 0.45, 0.20) * cityGlow * (0.12 + 0.05 * max(w1, 0.0));',
+          '  float dist = length(cameraPosition - vWorldPos);',
+          '  float fogF = 1.0 - exp(-pow(dist * uFogDensity, 2.0));',
+          '  col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));',
+          '  gl_FragColor = vec4(col, 1.0);',
+          '}'
+        ].join('\n')
+      });
+      const sea = new THREE.Mesh(seaGeo, seaMat);
+      sea.position.set(0, 0.0, 222); // z 從 12 到 432
+      scene.add(sea);
+
+      // ============================================================
+      // 9. 紅燈籠工廠（附擺動紀錄）
+      // ============================================================
+      const lanternGeo = new THREE.SphereGeometry(0.32, 12, 10);
+      lanternGeo.scale(1.0, 1.28, 1.0);
+      const capGeo = new THREE.CylinderGeometry(0.11, 0.14, 0.09, 8);
+      const tasselGeo = new THREE.CylinderGeometry(0.025, 0.04, 0.32, 6);
+      const animatedLanterns = [];
+
+      function createLantern(scale, withGlow, glowScale) {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(lanternGeo, lanternMat);
+        body.scale.setScalar(scale);
+        g.add(body);
+
+        const topCap = new THREE.Mesh(capGeo, lanternCapMat);
+        topCap.scale.setScalar(scale);
+        topCap.position.y = 0.41 * scale;
+        g.add(topCap);
+
+        const botCap = new THREE.Mesh(capGeo, lanternCapMat);
+        botCap.scale.setScalar(scale * 0.92);
+        botCap.position.y = -0.41 * scale;
+        g.add(botCap);
+
+        const tassel = new THREE.Mesh(tasselGeo, new THREE.MeshBasicMaterial({ color: 0xc82218 }));
+        tassel.scale.setScalar(scale);
+        tassel.position.y = -0.58 * scale;
+        g.add(tassel);
+
+        if (withGlow) {
+          const spMat = new THREE.SpriteMaterial({
+            map: lanternGlowTex,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            opacity: 0.78
+          });
+          const sp = new THREE.Sprite(spMat);
+          const gs = (glowScale || 2.1) * scale;
+          sp.scale.set(gs, gs, 1);
+          g.add(sp);
+        }
+
+        return g;
+      }
+
+      function registerLanternSway(obj, amp, speed, phase) {
+        animatedLanterns.push({ obj: obj, amp: amp, speed: speed, phase: phase });
+      }
+
+      // ============================================================
+      // 10. 中央石階與懸掛紅燈籠拱道
+      // ============================================================
+      const stairsGroup = new THREE.Group();
+      scene.add(stairsGroup);
+
+      const stepCount = 68;
+      const stepWidth = 4.6;
+      const stepGeo = new THREE.BoxGeometry(stepWidth, 0.38, 0.56);
+      const curbGeo = new THREE.BoxGeometry(0.42, 0.9, 0.58);
+
+      for (let i = 0; i < stepCount; i++) {
+        const z = 24 - (i / (stepCount - 1)) * 34;
+        const y = stairY(z);
+        const step = new THREE.Mesh(stepGeo, wetStepMat);
+        step.position.set(0, y - 0.14, z);
+        step.receiveShadow = true;
+        stairsGroup.add(step);
+
+        // 兩側石砌護緣
+        const curbL = new THREE.Mesh(curbGeo, stoneWallMat);
+        curbL.position.set(-stepWidth / 2 - 0.18, y - 0.25, z);
+        curbL.receiveShadow = true;
+        stairsGroup.add(curbL);
+
+        const curbR = new THREE.Mesh(curbGeo, stoneWallMat);
+        curbR.position.set(stepWidth / 2 + 0.18, y - 0.25, z);
+        curbR.receiveShadow = true;
+        stairsGroup.add(curbR);
+      }
+
+      // 石階兩側高挑木燈柱與橫跨懸垂的紅燈籠串（確保鏡頭在下方安全穿越！）
+      const ropeMat = new THREE.MeshBasicMaterial({ color: 0x201512 });
+      const lanternStringZ = [22.8, 19.6, 16.4, 13.2, 10.0, 6.8, 3.6, -1.2, -5.2, -8.8];
+      lanternStringZ.forEach(function (z, idx) {
+        const sy = stairY(z);
+        // 橫跨高度在 stairY + 5.7（下垂後最低約 stairY + 4.35，鏡頭在 stairY + 2.4，空間非常寬裕）
+        const anchorY = sy + 5.75;
+        const halfSpan = 3.65;
+
+        // 兩側木柱
+        [-halfSpan, halfSpan].forEach(function (px) {
+          const postH = 6.2;
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, postH, 0.18), darkWoodMat);
+          post.position.set(px, sy + postH / 2 - 0.3, z);
+          stairsGroup.add(post);
+
+          // 兩側低掛迎賓燈籠（留出中央寬闊走廊 x: -2.7..+2.7）
+          if (idx % 2 === 0) {
+            const sideLantern = createLantern(0.95, true, 2.2);
+            sideLantern.position.set(px + (px < 0 ? 0.55 : -0.55), sy + 3.1, z);
+            stairsGroup.add(sideLantern);
+            registerLanternSway(sideLantern, 0.06, 1.35, idx * 0.9 + px);
+          }
+        });
+
+        // 燈籠吊線曲線
+        const pts = [];
+        for (let s = 0; s <= 12; s++) {
+          const u = s / 12;
+          const lx = -halfSpan + u * (halfSpan * 2);
+          const sag = Math.sin(u * Math.PI) * 0.62;
+          pts.push(new THREE.Vector3(lx, anchorY - sag, z));
+        }
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const rope = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.028, 4, false), ropeMat);
+        stairsGroup.add(rope);
+
+        // 線上掛 5 盞紅燈籠
+        for (let k = 1; k <= 5; k++) {
+          const u = k / 6;
+          const p = curve.getPoint(u);
+          const l = createLantern(0.86 + (k === 3 ? 0.1 : 0), true, 2.3);
+          l.position.set(p.x, p.y - 0.44, p.z);
+          stairsGroup.add(l);
+          registerLanternSway(l, 0.07, 1.2 + rand() * 0.45, idx * 1.3 + k * 0.7);
+        }
+      });
+
+      // 石階暖光補光（適量點光源讓濕石階泛起暖橘反光）
+      [
+        [0, stairY(21) + 3.6, 21, 0xff8a3c, 1.8, 17],
+        [0, stairY(13) + 3.6, 13, 0xff8e42, 2.0, 18],
+        [0, stairY(5) + 3.6, 5, 0xff9446, 2.1, 19],
+        [0, stairY(-4) + 3.6, -4, 0xff8838, 1.6, 16]
+      ].forEach(function (cfg) {
+        const pl = new THREE.PointLight(cfg[3], cfg[4], cfg[5], 1.7);
+        pl.position.set(cfg[0], cfg[1], cfg[2]);
+        scene.add(pl);
+      });
+
+      // ============================================================
+      // 11. 主角地標：三層「山霧茶樓」（原創虛構名稱，絕不照抄真實店家）
+      // ============================================================
+      const teahouseCenter = new THREE.Vector3(10.5, 12.2, 1.0);
+      const teahouse = new THREE.Group();
+      teahouse.position.copy(teahouseCenter);
+      scene.add(teahouse);
+
+      // 巨大石砌擋土牆基座（向下延伸至山坡，360° 環繞絕不懸空）
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(10.2, 10.4, 8.6), stoneWallMat);
+      plinth.position.set(0, -5.2, 0);
+      plinth.receiveShadow = true;
+      plinth.castShadow = true;
+      teahouse.add(plinth);
+
+      // 連接石階平台的小石橋露台
+      const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.1, 3.8), stoneWallMat);
+      bridgeDeck.position.set(-6.4, -0.45, 2.2);
+      bridgeDeck.receiveShadow = true;
+      teahouse.add(bridgeDeck);
+
+      // 輔助函式：建立翹角傳統瓦頂
+      function createCurvedRoof(w, d, h, overhang) {
+        const rg = new THREE.Group();
+        const topW = w + overhang * 2;
+        const topD = d + overhang * 2;
+        const roofBase = new THREE.Mesh(
+          new THREE.ConeGeometry(Math.max(topW, topD) * 0.76, h, 4),
+          tileRoofMat
+        );
+        roofBase.rotation.y = Math.PI / 4;
+        roofBase.scale.set(topW / Math.max(topW, topD), 1, topD / Math.max(topW, topD));
+        roofBase.position.y = h * 0.48;
+        roofBase.castShadow = true;
+        roofBase.receiveShadow = true;
+        rg.add(roofBase);
+
+        // 屋簷木質椽條框
+        const fascia = new THREE.Mesh(
+          new THREE.BoxGeometry(topW * 0.94, 0.24, topD * 0.94),
+          darkWoodMat
+        );
+        fascia.position.y = 0.08;
+        rg.add(fascia);
+
+        // 屋脊飾樑
+        const ridge = new THREE.Mesh(
+          new THREE.BoxGeometry(topW * 0.42, 0.26, 0.34),
+          darkWoodMat
+        );
+        ridge.position.y = h * 0.92;
+        rg.add(ridge);
+
+        // 四角輕微上翹翼尖
+        const tipGeo = new THREE.BoxGeometry(0.9, 0.16, 0.24);
+        [
+          [-1, -1], [1, -1], [-1, 1], [1, 1]
+        ].forEach(function (s) {
+          const tip = new THREE.Mesh(tipGeo, tileRoofMat);
+          tip.position.set(s[0] * (topW * 0.49), 0.22, s[1] * (topD * 0.49));
+          tip.rotation.y = s[0] * s[1] * Math.PI * 0.25;
+          tip.rotation.z = s[0] * 0.28;
+          rg.add(tip);
+        });
+        return rg;
+      }
+
+      // 輔助函式：建立木欄杆環繞陽台
+      function addBalconyRailing(parent, y, w, d) {
+        const railH = 0.95;
+        const postGeo = new THREE.BoxGeometry(0.14, railH, 0.14);
+        const topZ = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, 0.12), warmWoodMat);
+        topZ.position.set(0, y + railH, d / 2);
+        parent.add(topZ);
+        const topZ2 = topZ.clone();
+        topZ2.position.z = -d / 2;
+        parent.add(topZ2);
+
+        const topX = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, d), warmWoodMat);
+        topX.position.set(w / 2, y + railH, 0);
+        parent.add(topX);
+        const topX2 = topX.clone();
+        topX2.position.x = -w / 2;
+        parent.add(topX2);
+
+        const midZ = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, 0.08), darkWoodMat);
+        midZ.position.set(0, y + railH * 0.48, d / 2);
+        parent.add(midZ);
+        const midZ2 = midZ.clone();
+        midZ2.position.z = -d / 2;
+        parent.add(midZ2);
+
+        for (let px = -w / 2; px <= w / 2 + 0.01; px += w / 6) {
+          const p1 = new THREE.Mesh(postGeo, darkWoodMat);
+          p1.position.set(px, y + railH / 2, d / 2);
+          parent.add(p1);
+          const p2 = p1.clone();
+          p2.position.z = -d / 2;
+          parent.add(p2);
+        }
+        for (let pz = -d / 2; pz <= d / 2 + 0.01; pz += d / 4) {
+          const p3 = new THREE.Mesh(postGeo, darkWoodMat);
+          p3.position.set(w / 2, y + railH / 2, pz);
+          parent.add(p3);
+          const p4 = p3.clone();
+          p4.position.x = -w / 2;
+          parent.add(p4);
+        }
+      }
+
+      // 一樓（y: 0..3.8）
+      const f1Core = new THREE.Mesh(new THREE.BoxGeometry(8.2, 3.8, 6.8), warmWoodMat);
+      f1Core.position.y = 1.9;
+      f1Core.castShadow = true;
+      f1Core.receiveShadow = true;
+      teahouse.add(f1Core);
+      // 一樓暖光格窗
+      [
+        [0, 1.9, 3.43, 0, 6.8, 2.8],
+        [0, 1.9, -3.43, Math.PI, 6.8, 2.8],
+        [4.13, 1.9, 0, Math.PI / 2, 5.4, 2.8],
+        [-4.13, 1.9, 0, -Math.PI / 2, 5.4, 2.8]
+      ].forEach(function (w) {
+        const panel = new THREE.Mesh(new THREE.PlaneGeometry(w[4], w[5]), shojiMat);
+        panel.position.set(w[0], w[1], w[2]);
+        panel.rotation.y = w[3];
+        teahouse.add(panel);
+      });
+      const r1 = createCurvedRoof(8.6, 7.2, 1.4, 1.05);
+      r1.position.y = 3.72;
+      teahouse.add(r1);
+
+      // 二樓（y: 3.8..7.3，外推環景陽台）
+      const f2Deck = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.32, 8.2), darkWoodMat);
+      f2Deck.position.y = 3.92;
+      teahouse.add(f2Deck);
+      addBalconyRailing(teahouse, 4.05, 9.4, 8.0);
+
+      const f2Core = new THREE.Mesh(new THREE.BoxGeometry(7.6, 3.35, 6.2), warmWoodMat);
+      f2Core.position.y = 5.65;
+      f2Core.castShadow = true;
+      teahouse.add(f2Core);
+      [
+        [0, 5.65, 3.13, 0, 6.2, 2.45],
+        [0, 5.65, -3.13, Math.PI, 6.2, 2.45],
+        [3.83, 5.65, 0, Math.PI / 2, 4.9, 2.45],
+        [-3.83, 5.65, 0, -Math.PI / 2, 4.9, 2.45]
+      ].forEach(function (w) {
+        const panel = new THREE.Mesh(new THREE.PlaneGeometry(w[4], w[5]), shojiMat);
+        panel.position.set(w[0], w[1], w[2]);
+        panel.rotation.y = w[3];
+        teahouse.add(panel);
+      });
+      const r2 = createCurvedRoof(8.0, 6.6, 1.35, 1.05);
+      r2.position.y = 7.3;
+      teahouse.add(r2);
+
+      // 三樓閣樓（y: 7.4..10.4）
+      const f3Deck = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.28, 6.0), darkWoodMat);
+      f3Deck.position.y = 7.52;
+      teahouse.add(f3Deck);
+      addBalconyRailing(teahouse, 7.64, 7.0, 5.8);
+
+      const f3Core = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.9, 4.6), warmWoodMat);
+      f3Core.position.y = 9.05;
+      f3Core.castShadow = true;
+      teahouse.add(f3Core);
+      [
+        [0, 9.05, 2.33, 0, 4.5, 2.1],
+        [0, 9.05, -2.33, Math.PI, 4.5, 2.1],
+        [2.83, 9.05, 0, Math.PI / 2, 3.6, 2.1],
+        [-2.83, 9.05, 0, -Math.PI / 2, 3.6, 2.1]
+      ].forEach(function (w) {
+        const panel = new THREE.Mesh(new THREE.PlaneGeometry(w[4], w[5]), shojiMat);
+        panel.position.set(w[0], w[1], w[2]);
+        panel.rotation.y = w[3];
+        teahouse.add(panel);
+      });
+      const r3 = createCurvedRoof(6.2, 5.2, 2.45, 1.15);
+      r3.position.y = 10.45;
+      teahouse.add(r3);
+
+      // 茶樓四角與屋簷懸掛大紅燈籠
+      const heroLanternPositions = [
+        [-4.5, 3.1, 4.1], [4.5, 3.1, 4.1], [-4.5, 3.1, -4.1], [4.5, 3.1, -4.1],
+        [-4.2, 6.7, 3.8], [0, 6.7, 3.8], [4.2, 6.7, 3.8],
+        [-4.2, 6.7, -3.8], [4.2, 6.7, -3.8],
+        [-3.4, 9.8, 3.0], [3.4, 9.8, 3.0], [-3.4, 9.8, -3.0], [3.4, 9.8, -3.0]
+      ];
+      heroLanternPositions.forEach(function (p, idx) {
+        const hl = createLantern(1.22, true, 2.75);
+        hl.position.set(p[0], p[1], p[2]);
+        teahouse.add(hl);
+        registerLanternSway(hl, 0.055, 1.1 + (idx % 4) * 0.14, idx * 0.8);
+      });
+
+      // 茶樓直式木質招牌「山霧茶樓」＋面海橫額
+      const verticalSignTex = createSignTexture('山霧茶樓', true, '#241412', '#ffdc92');
+      const vSignMat = new THREE.MeshBasicMaterial({ map: verticalSignTex });
+      const vSign = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.8, 1.18), [
+        vSignMat, vSignMat, darkWoodMat, darkWoodMat, darkWoodMat, darkWoodMat
+      ]);
+      vSign.position.set(-4.95, 5.2, 2.95);
+      teahouse.add(vSign);
+
+      const hSignTex = createSignTexture('山霧茶樓', false, '#261512', '#ffdf9a');
+      const hSignMat = new THREE.MeshBasicMaterial({ map: hSignTex });
+      const hSign = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.96, 0.18), [
+        darkWoodMat, darkWoodMat, darkWoodMat, darkWoodMat, hSignMat, hSignMat
+      ]);
+      hSign.position.set(0, 7.65, 3.65);
+      teahouse.add(hSign);
+
+      // 茶樓暖光核心照明
+      const teaLight1 = new THREE.PointLight(0xff9b44, 3.0, 28, 1.5);
+      teaLight1.position.set(0, 5.8, 5.8);
+      teahouse.add(teaLight1);
+      const teaLight2 = new THREE.PointLight(0xff8c3a, 2.4, 24, 1.6);
+      teaLight2.position.set(-5.8, 5.4, 0);
+      teahouse.add(teaLight2);
+      const teaLight3 = new THREE.PointLight(0xffa452, 2.2, 24, 1.6);
+      teaLight3.position.set(5.8, 6.2, -2.5);
+      teahouse.add(teaLight3);
+      const teaLight4 = new THREE.PointLight(0xff9a48, 1.9, 22, 1.6);
+      teaLight4.position.set(0, 6.5, -5.6);
+      teahouse.add(teaLight4);
+
+      // 茶樓暖光暈
+      const teaHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: warmGlowTex,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        opacity: 0.42
+      }));
+      teaHalo.position.set(0, 6.0, 0);
+      teaHalo.scale.set(22, 15, 1);
+      teahouse.add(teaHalo);
+
+      // ============================================================
+      // 12. 層層疊疊的老房子群（含安全禁區防穿牆檢測）
+      // ============================================================
+      const houseBoxes = [];
+      // 登記茶樓本身的包圍盒
+      houseBoxes.push({
+        minX: teahouseCenter.x - 5.6, maxX: teahouseCenter.x + 5.6,
+        minZ: teahouseCenter.z - 4.8, maxZ: teahouseCenter.z + 4.8,
+        maxY: teahouseCenter.y + 13.5
+      });
+
+      const originalShopSigns = [
+        '望海小館', '紅燈籠軒', '雲頂茶房', '山城點心', '海風麵館',
+        '舊時光坊', '霧色咖啡', '九重茶居', '聽雨茶舍', '晚霞餅舖',
+        '石階小棧', '月見茶屋', '山語茗品', '浮光茶館'
+      ];
+      let signCursor = 0;
+      const winMatsLit = [0, 1, 2, 3].map(function () {
+        return new THREE.MeshBasicMaterial({ map: createWindowTexture(1.0) });
+      });
+      const winMatDark = new THREE.MeshBasicMaterial({ map: createWindowTexture(0.0) });
+
+      function isHouseZoneAllowed(x, z, w, d) {
+        const minX = x - w / 2 - 0.6;
+        const maxX = x + w / 2 + 0.6;
+        const minZ = z - d / 2 - 0.6;
+        const maxZ = z + d / 2 + 0.6;
+
+        // 1. 保持中央石階走廊完全淨空（x ∈ [-3.7, 3.7], z ∈ [-11, 26]）
+        if (maxX > -3.7 && minX < 3.7 && maxZ > -11.5 && minZ < 26.5) {
+          return false;
+        }
+        // 2. 保持茶樓周圍 360° 環繞鏡頭視野淨空
+        const dx = x - teahouseCenter.x;
+        const dz = z - teahouseCenter.z;
+        if (Math.hypot(dx, dz) < 16.8 && z > -15.5) {
+          return false;
+        }
+        // 3. 避免擋住石階轉進茶樓的揭幕視線
+        if (x > -4.5 && x < 18 && z > 2 && z < 16) {
+          return false;
+        }
+        // 4. 避免重疊到既有建築
+        for (let i = 0; i < houseBoxes.length; i++) {
+          const b = houseBoxes[i];
+          if (minX < b.maxX && maxX > b.minX && minZ < b.maxZ && maxZ > b.minZ) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      function addOldHouse(x, z, w, d, h, options) {
+        const opts = options || {};
+        if (!opts.force && !isHouseZoneAllowed(x, z, w, d)) return false;
+
+        const baseY = getGroundY(x, z);
+        if (baseY < 0.8 && !opts.force) return false;
+
+        const g = new THREE.Group();
+        g.position.set(x, baseY, z);
+
+        // 下延石砌地基，保證斜坡處不懸空
+        const foundation = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 5.2, d + 0.2), stoneWallMat);
+        foundation.position.y = -2.6;
+        foundation.receiveShadow = true;
+        g.add(foundation);
+
+        // 主屋體
+        const wallMat = houseWallPalette[Math.floor(rand() * houseWallPalette.length)];
+        const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+        body.position.y = h / 2;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        g.add(body);
+
+        // 屋頂（油毛氈黑頂或傳統瓦頂）
+        const isTar = rand() > 0.36;
+        const roof = new THREE.Mesh(
+          new THREE.BoxGeometry(w + 0.75, 0.34, d + 0.75),
+          isTar ? tarRoofMat : tileRoofMat
+        );
+        roof.position.y = h + 0.12;
+        roof.rotation.x = (rand() > 0.5 ? 1 : -1) * (0.1 + rand() * 0.1);
+        roof.castShadow = true;
+        g.add(roof);
+
+        // 窗戶（面海 +z 與側面）
+        const rows = Math.max(1, Math.floor(h / 2.6));
+        const cols = Math.max(1, Math.floor(w / 2.2));
+        for (let r = 0; r < rows; r++) {
+          const wy = 1.45 + r * (h - 1.8) / Math.max(1, rows);
+          for (let c = 0; c < cols; c++) {
+            const wx = (c - (cols - 1) / 2) * (w / (cols + 0.5));
+            const wm = rand() < 0.76
+              ? winMatsLit[Math.floor(rand() * winMatsLit.length)]
+              : winMatDark;
+            const winF = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.05), wm);
+            winF.position.set(wx, wy, d / 2 + 0.04);
+            g.add(winF);
+
+            if (rand() < 0.5) {
+              const winB = winF.clone();
+              winB.position.z = -d / 2 - 0.04;
+              winB.rotation.y = Math.PI;
+              g.add(winB);
+            }
+          }
+        }
+
+        // 側面暖窗
+        const sideWm = winMatsLit[Math.floor(rand() * winMatsLit.length)];
+        const winSideL = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), sideWm);
+        winSideL.position.set(-w / 2 - 0.04, h * 0.58, 0);
+        winSideL.rotation.y = -Math.PI / 2;
+        g.add(winSideL);
+        const winSideR = winSideL.clone();
+        winSideR.position.x = w / 2 + 0.04;
+        winSideR.rotation.y = Math.PI / 2;
+        g.add(winSideR);
+
+        // 面向石階或前排店家加上原創招牌與紅燈籠
+        if (opts.withSign && signCursor < originalShopSigns.length) {
+          const sTex = createSignTexture(originalShopSigns[signCursor++], true, '#2a1614', '#ffe09b');
+          const sMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.3, 0.74), [
+            new THREE.MeshBasicMaterial({ map: sTex }),
+            new THREE.MeshBasicMaterial({ map: sTex }),
+            darkWoodMat, darkWoodMat, darkWoodMat, darkWoodMat
+          ]);
+          sMesh.position.set(opts.signSide === 'left' ? -w / 2 - 0.52 : w / 2 + 0.52, h * 0.65, d * 0.25);
+          g.add(sMesh);
+        }
+
+        if (opts.withLantern || rand() < 0.52) {
+          const ln = createLantern(0.76, true, 1.9);
+          ln.position.set((rand() - 0.5) * (w * 0.55), h * 0.6, d / 2 + 0.42);
+          g.add(ln);
+          registerLanternSway(ln, 0.05, 1.25 + rand() * 0.4, rand() * 6.28);
+        }
+
+        scene.add(g);
+        houseBoxes.push({
+          minX: x - w / 2, maxX: x + w / 2,
+          minZ: z - d / 2, maxZ: z + d / 2,
+          maxY: baseY + h + 1.0
+        });
+        return true;
+      }
+
+      // (A) 石階兩側第一排特色老店鋪（整齊退縮至 x = ±5.8，絕不壓到鏡頭走廊）
+      for (let z = 22; z >= -8; z -= 4.8) {
+        addOldHouse(-5.9, z, 4.1, 4.0, 4.2 + rand() * 2.2, {
+          force: true,
+          withSign: Math.abs(z % 9.6) < 2.4,
+          signSide: 'right',
+          withLantern: true
+        });
+        // 右側只在茶樓前後範圍外放店鋪，留出茶樓環繞淨空
+        if (z > 16.5 || z < -15.5) {
+          addOldHouse(6.1, z, 4.2, 4.1, 4.2 + rand() * 2.0, {
+            force: true,
+            withSign: true,
+            signSide: 'left',
+            withLantern: true
+          });
+        }
+      }
+
+      // (B) 層層疊疊的山坡民宅（左翼、右翼、上層、海岸低層）
+      const tierZones = [
+        // 左翼山坡密集層疊
+        { xMin: -54, xMax: -9, zMin: -36, zMax: 23, stepX: 6.0, stepZ: 6.2 },
+        // 右翼遠側山坡
+        { xMin: 27, xMax: 60, zMin: -34, zMax: 22, stepX: 6.2, stepZ: 6.4 },
+        // 後方高層山城（z <= -17，留給茶樓環繞極佳背景）
+        { xMin: -28, xMax: 32, zMin: -46, zMax: -18, stepX: 6.2, stepZ: 6.2 }
+      ];
+      tierZones.forEach(function (zone) {
+        for (let z = zone.zMax; z >= zone.zMin; z -= zone.stepZ) {
+          for (let x = zone.xMin; x <= zone.xMax; x += zone.stepX) {
+            if (rand() < 0.16) continue;
+            const jx = x + (rand() - 0.5) * 1.4;
+            const jz = z + (rand() - 0.5) * 1.3;
+            const w = 3.8 + rand() * 2.3;
+            const d = 3.5 + rand() * 2.0;
+            const h = 3.2 + rand() * 3.8;
+            addOldHouse(jx, jz, w, d, h, {
+              withSign: rand() < 0.1,
+              signSide: rand() > 0.5 ? 'left' : 'right'
+            });
+          }
+        }
+      });
+
+      // 山坡點綴常綠樹木剪影
+      const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x2c2018, roughness: 0.9 });
+      const treeCrownMat = new THREE.MeshStandardMaterial({ color: 0x1e2c22, roughness: 0.92 });
+      const trunkGeo = new THREE.CylinderGeometry(0.14, 0.22, 1.8, 6);
+      const crownGeo = new THREE.DodecahedronGeometry(1.5, 0);
+      for (let i = 0; i < 65; i++) {
+        const tx = (rand() - 0.5) * 124;
+        const tz = -52 + rand() * 76;
+        if (!isHouseZoneAllowed(tx, tz, 2.2, 2.2)) continue;
+        const ty = getGroundY(tx, tz);
+        if (ty < 1.6) continue;
+        const tree = new THREE.Group();
+        tree.position.set(tx, ty, tz);
+        const s = 0.75 + rand() * 0.95;
+        const trunk = new THREE.Mesh(trunkGeo, treeTrunkMat);
+        trunk.position.y = 0.9 * s;
+        trunk.scale.setScalar(s);
+        tree.add(trunk);
+        const crown = new THREE.Mesh(crownGeo, treeCrownMat);
+        crown.position.y = 2.4 * s;
+        crown.scale.set(s * 1.05, s * 0.92, s);
+        tree.add(crown);
+        scene.add(tree);
+      }
+
+      // ============================================================
+      // 13. 遠方海岸漁燈與漂浮薄霧層
+      // ============================================================
+      const distantLights = [];
+      for (let i = 0; i < 34; i++) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: warmGlowTex,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          opacity: 0.65
+        }));
+        const lx = -92 + rand() * 184;
+        const lz = 30 + rand() * 58;
+        sp.position.set(lx, 0.6 + rand() * 1.8, lz);
+        const ls = 0.9 + rand() * 1.4;
+        sp.scale.set(ls, ls, 1);
+        scene.add(sp);
+        distantLights.push({ sprite: sp, baseOp: 0.45 + rand() * 0.4, speed: 1.4 + rand() * 2.5, phase: rand() * 6.28 });
+      }
+
+      // 山谷薄霧（緩緩流動）
+      const mistLayers = [];
+      for (let i = 0; i < 22; i++) {
+        const mMat = new THREE.SpriteMaterial({
+          map: mistTex,
+          transparent: true,
+          depthWrite: false,
+          opacity: 0.16 + rand() * 0.14
+        });
+        const m = new THREE.Sprite(mMat);
+        const mx = -58 + rand() * 116;
+        const mz = -32 + rand() * 76;
+        const my = getGroundY(mx, mz) + 2.2 + rand() * 8.5;
+        m.position.set(mx, Math.max(2.6, my), mz);
+        const mw = 26 + rand() * 34;
+        const mh = 8 + rand() * 10;
+        m.scale.set(mw, mh, 1);
+        scene.add(m);
+        mistLayers.push({ sprite: m, baseX: mx, speed: 0.35 + rand() * 0.55, range: 6 + rand() * 8, phase: rand() * 6.28 });
+      }
+
+      // 飄散的微光浮塵（電影空氣感）
+      const moteCount = 90;
+      const moteGeo = new THREE.BufferGeometry();
+      const motePositions = new Float32Array(moteCount * 3);
+      for (let i = 0; i < moteCount; i++) {
+        motePositions[i * 3] = -18 + rand() * 44;
+        motePositions[i * 3 + 1] = 4 + rand() * 24;
+        motePositions[i * 3 + 2] = -10 + rand() * 38;
+      }
+      moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
+      const moteMat = new THREE.PointsMaterial({
+        color: 0xffcf8a,
+        size: 0.22,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const motes = new THREE.Points(moteGeo, moteMat);
+      scene.add(motes);
+
+      // ============================================================
+      // 14. 20 秒平順空拍鏡頭曲線（防穿牆保證）
+      //     1. 海面飛進來 -> 2. 穿過燈籠與石階 -> 3. 繞茶樓一圈 -> 4. 拉高俯瞰山城
+      // ============================================================
+      const camPosPoints = [
+        // Stage 1: 海面進場 (0 - 5s)
+        new THREE.Vector3(-8.5, 11.2, 68.0),
+        new THREE.Vector3(-4.0, 9.2, 46.0),
+        new THREE.Vector3(-0.6, 7.6, 28.5),
+
+        // Stage 2: 穿過紅燈籠與石階 (5 - 10s)
+        new THREE.Vector3(0.0, stairY(21.5) + 2.35, 21.5),
+        new THREE.Vector3(0.2, stairY(12.5) + 2.35, 12.5),
+        new THREE.Vector3(0.0, stairY(3.5) + 2.55, 3.5),
+
+        // Stage 3: 繞「山霧茶樓」一圈 (10 - 15s)
+        new THREE.Vector3(-1.4, 18.2, 8.8),
+        new THREE.Vector3(10.5, 18.8, 15.2),
+        new THREE.Vector3(24.0, 20.6, 4.6),
+        new THREE.Vector3(18.6, 25.0, -10.8),
+        new THREE.Vector3(2.8, 26.0, -10.4),
+
+        // Stage 4: 拉高俯瞰整座黃昏山城 (15 - 20s)
+        new THREE.Vector3(-6.2, 31.2, 14.5),
+        new THREE.Vector3(-17.5, 42.5, 39.0),
+        new THREE.Vector3(-24.0, 52.0, 66.0)
+      ];
+
+      const camLookPoints = [
+        // Stage 1
+        new THREE.Vector3(1.5, 13.5, 8.0),
+        new THREE.Vector3(0.8, 11.2, 10.0),
+        new THREE.Vector3(0.2, 8.6, 12.0),
+
+        // Stage 2
+        new THREE.Vector3(0.2, stairY(12.5) + 2.4, 12.5),
+        new THREE.Vector3(2.6, stairY(3.5) + 2.9, 3.5),
+        new THREE.Vector3(9.8, 17.4, 1.0),
+
+        // Stage 3: 穩定鎖定茶樓中心
+        new THREE.Vector3(10.5, 17.4, 1.0),
+        new THREE.Vector3(10.5, 17.4, 1.0),
+        new THREE.Vector3(10.5, 17.8, 1.0),
+        new THREE.Vector3(10.5, 17.6, 1.0),
+        new THREE.Vector3(10.5, 17.5, 1.0),
+
+        // Stage 4: 緩緩回望整座山城與海岸
+        new THREE.Vector3(6.5, 16.5, 2.0),
+        new THREE.Vector3(2.5, 15.2, 2.5),
+        new THREE.Vector3(2.0, 14.5, 2.0)
+      ];
+
+      const posCurve = new THREE.CatmullRomCurve3(camPosPoints, false, 'centripetal', 0.5);
+      const lookCurve = new THREE.CatmullRomCurve3(camLookPoints, false, 'centripetal', 0.5);
+
+      // 輕微防穿牆安全檢查（執行期保底）
+      const tempPos = new THREE.Vector3();
+      const tempLook = new THREE.Vector3();
+      function enforceCameraSafety(p) {
+        const minGround = getGroundY(p.x, p.z) + 1.85;
+        if (p.y < minGround) p.y = minGround;
+        for (let i = 0; i < houseBoxes.length; i++) {
+          const b = houseBoxes[i];
+          if (p.x > b.minX - 0.8 && p.x < b.maxX + 0.8 &&
+              p.z > b.minZ - 0.8 && p.z < b.maxZ + 0.8 &&
+              p.y < b.maxY + 1.0) {
+            p.y = b.maxY + 1.2;
+          }
+        }
+      }
+
+      // 啟動時預先驗證整條 400 點飛行路徑
+      let pathCollisions = 0;
+      for (let i = 0; i <= 400; i++) {
+        const testP = posCurve.getPointAt(i / 400);
+        const minG = getGroundY(testP.x, testP.z) + 1.2;
+        if (testP.y < minG) pathCollisions++;
+        for (let j = 0; j < houseBoxes.length; j++) {
+          const b = houseBoxes[j];
+          if (testP.x > b.minX - 0.2 && testP.x < b.maxX + 0.2 &&
+              testP.z > b.minZ - 0.2 && testP.z < b.maxZ + 0.2 &&
+              testP.y < b.maxY + 0.2) {
+            pathCollisions++;
+          }
+        }
+      }
+      window.__JIUFEN_PATH_COLLISIONS__ = pathCollisions;
+
+      function getStageName(t) {
+        if (t < 0.26) return '海面進場';
+        if (t < 0.51) return '穿越燈籠石階';
+        if (t < 0.78) return '環繞山霧茶樓';
+        return '拉高俯瞰山城';
+      }
+
+      // ============================================================
+      // 15. 播放狀態與 1920×1080 錄影功能
+      // ============================================================
+      let elapsed = 0;
+      let isPlaying = true;
+      let isRecording = false;
+      let mediaRecorder = null;
+      let recordedChunks = [];
+      let lastFrameTime = performance.now();
+      let worldTime = 0;
+
+      function updateTitleCard(sec) {
+        if (sec >= 0.2 && sec <= 2.9 && !isRecording) {
+          titleCard.classList.add('visible');
+          titleCard.classList.remove('hidden');
+        } else {
+          titleCard.classList.remove('visible');
+          titleCard.classList.add('hidden');
+        }
+      }
+
+      function applyCameraAt(u) {
+        // 溫和的起終點加減速，保持中段飛行穩定平順
+        const smoothU = u < 0.06
+          ? (u / 0.06) * (u / 0.06) * 0.06 * 0.5 + u * 0.5
+          : u > 0.94
+            ? 1 - ((1 - u) / 0.06) * ((1 - u) / 0.06) * 0.06 * 0.5 - (1 - u) * 0.5
+            : u;
+        posCurve.getPointAt(clamp(smoothU, 0, 1), tempPos);
+        lookCurve.getPointAt(clamp(smoothU, 0, 1), tempLook);
+        enforceCameraSafety(tempPos);
+        camera.position.copy(tempPos);
+        camera.lookAt(tempLook);
+      }
+
+      function updateUI() {
+        const u = clamp(elapsed / DURATION, 0, 1);
+        progressFill.style.width = (u * 100).toFixed(2) + '%';
+        shotLabel.textContent = isRecording
+          ? '錄製 1920×1080・' + getStageName(u)
+          : getStageName(u);
+        timeLabel.textContent = elapsed.toFixed(1).padStart(4, '0') + ' / ' + DURATION.toFixed(1) + ' 秒';
+        updateTitleCard(elapsed);
+      }
+
+      function replay() {
+        if (isRecording) return;
+        elapsed = 0;
+        isPlaying = true;
+        applyCameraAt(0);
+        updateUI();
+      }
+
+      function chooseMimeType() {
+        if (typeof MediaRecorder === 'undefined') return null;
+        const candidates = [
+          'video/mp4;codecs=avc1.42E01E',
+          'video/mp4;codecs=avc1',
+          'video/mp4',
+          'video/webm;codecs=vp9',
+          'video/webm;codecs=vp8',
+          'video/webm'
+        ];
+        for (let i = 0; i < candidates.length; i++) {
+          if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(candidates[i])) {
+            return candidates[i];
+          }
+        }
+        return '';
+      }
+
+      function resizeToViewport() {
+        if (isRecording) return;
+        const w = window.innerWidth;
+        const h = Math.max(1, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      }
+
+      function startRecording() {
+        if (isRecording) return;
+        if (!canvas.captureStream || typeof MediaRecorder === 'undefined') {
+          showToast('目前的瀏覽器不支援網頁錄影，請改用最新版 Chrome 或 Edge。', 4800);
+          return;
+        }
+
+        const mimeType = chooseMimeType();
+        if (mimeType === null) {
+          showToast('目前的瀏覽器不支援 MediaRecorder 錄影功能。', 4500);
+          return;
+        }
+
+        // 切換為嚴格 1920×1080 畫布輸出
+        isRecording = true;
+        btnRecord.disabled = true;
+        btnReplay.disabled = true;
+        recDot.classList.add('active');
+        btnRecord.textContent = '錄製中…';
+
+        renderer.setPixelRatio(1);
+        renderer.setSize(RECORD_WIDTH, RECORD_HEIGHT, false);
+        camera.aspect = RECORD_WIDTH / RECORD_HEIGHT;
+        camera.updateProjectionMatrix();
+
+        elapsed = 0;
+        isPlaying = true;
+        applyCameraAt(0);
+        renderer.render(scene, camera);
+
+        recordedChunks = [];
+        let stream;
+        try {
+          stream = canvas.captureStream(RECORD_FPS);
+          const recOpts = { videoBitsPerSecond: 12000000 };
+          if (mimeType) recOpts.mimeType = mimeType;
+          mediaRecorder = new MediaRecorder(stream, recOpts);
+        } catch (e) {
+          isRecording = false;
+          btnRecord.disabled = false;
+          btnReplay.disabled = false;
+          recDot.classList.remove('active');
+          btnRecord.textContent = '存成影片';
+          resizeToViewport();
+          showToast('啟動錄影失敗：' + e.message, 4500);
+          return;
+        }
+
+        const isMp4 = (mediaRecorder.mimeType || mimeType || '').indexOf('mp4') !== -1;
+        const ext = isMp4 ? 'mp4' : 'webm';
+
+        mediaRecorder.ondataavailable = function (ev) {
+          if (ev.data && ev.data.size > 0) {
+            recordedChunks.push(ev.data);
+          }
+        };
+
+        mediaRecorder.onstop = function () {
+          try {
+            const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || ('video/' + ext) });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.style.display = 'none';
+            a.href = url;
+            a.download = '九份老街空拍_1920x1080.' + ext;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(function () {
+              document.body.removeChild(a);
+              URL.revokeObjectURL(url);
+            }, 1200);
+            showToast('已匯出 1920×1080 影片：九份老街空拍_1920x1080.' + ext, 4800);
+          } finally {
+            stream.getTracks().forEach(function (t) { t.stop(); });
+            isRecording = false;
+            mediaRecorder = null;
+            btnRecord.disabled = false;
+            btnReplay.disabled = false;
+            recDot.classList.remove('active');
+            btnRecord.textContent = '存成影片';
+            resizeToViewport();
+            updateUI();
+          }
+        };
+
+        mediaRecorder.start(250);
+        showToast('開始錄製 1920×1080 空拍影片（全程 20 秒）…', 3200);
+      }
+
+      btnReplay.addEventListener('click', replay);
+      btnRecord.addEventListener('click', startRecording);
+      window.addEventListener('resize', resizeToViewport);
+
+      // ============================================================
+      // 16. 主動畫迴圈
+      // ============================================================
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+        lastFrameTime = now;
+        worldTime += dt;
+
+        // 海浪流動
+        seaUniforms.uTime.value = worldTime;
+
+        // 紅燈籠微風擺動
+        for (let i = 0; i < animatedLanterns.length; i++) {
+          const item = animatedLanterns[i];
+          item.obj.rotation.z = Math.sin(worldTime * item.speed + item.phase) * item.amp;
+          item.obj.rotation.x = Math.cos(worldTime * item.speed * 0.72 + item.phase) * item.amp * 0.55;
+        }
+
+        // 遠方漁燈閃爍
+        for (let i = 0; i < distantLights.length; i++) {
+          const dl = distantLights[i];
+          dl.sprite.material.opacity = dl.baseOp * (0.72 + 0.28 * Math.sin(worldTime * dl.speed + dl.phase));
+        }
+
+        // 山谷薄霧緩緩漂移
+        for (let i = 0; i < mistLayers.length; i++) {
+          const ml = mistLayers[i];
+          ml.sprite.position.x = ml.baseX + Math.sin(worldTime * 0.09 * ml.speed + ml.phase) * ml.range;
+        }
+
+        // 空氣浮光微飄
+        motes.position.y = Math.sin(worldTime * 0.4) * 0.45;
+        motes.rotation.y = worldTime * 0.015;
+
+        // 鏡頭推進
+        if (isPlaying) {
+          elapsed += dt;
+          if (elapsed >= DURATION) {
+            elapsed = DURATION;
+            isPlaying = false;
+            if (isRecording && mediaRecorder && mediaRecorder.state === 'recording') {
+              applyCameraAt(1);
+              renderer.render(scene, camera);
+              updateUI();
+              mediaRecorder.stop();
+              return;
+            }
+          }
+        }
+
+        applyCameraAt(clamp(elapsed / DURATION, 0, 1));
+        updateUI();
+        renderer.render(scene, camera);
+      }
+
+      applyCameraAt(0);
+      updateUI();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
